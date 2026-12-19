@@ -1,6 +1,6 @@
-import { BASE_AP_IP, ROVER_AP_IP, ROVER_IP } from '@/constants';
+import { BASE_IP, BASE_AP_900_IP, BASE_AP_24_IP, ROVER_IP, ROVER_AP_900_IP, ROVER_AP_24_IP } from '@/constants';
 
-const hosts = [BASE_AP_IP, ROVER_AP_IP, ROVER_IP];
+const hosts = [BASE_IP, BASE_AP_900_IP, BASE_AP_24_IP, ROVER_IP, ROVER_AP_900_IP, ROVER_AP_24_IP];
 
 const ping = require('ping');
 

@@ -1,27 +1,31 @@
 'use client';
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { ROVER_IP, BASE_AP_900_IP, ROVER_AP_900_IP, BASE_AP_24_IP, ROVER_AP_24_IP, BASE_IP } from "@/constants"
 
 const stats = [{
     name: "Rover M900",
     nf: -89,
-    rssi: -66,
+    rssi0: -66,
+    rssi1: -63,
   },
   {
     name: "Ground M900",
     nf: -81,
-    rssi: -33,
+    rssi0: -33,
+    rssi1: -38,
   },
   {
     name: "Rover M2",
     nf: -94,
-    rssi: -74,
+    rssi0: -74,
+    rssi1: -70,
   },
   {
     name: "Ground M2",
     nf: -70,
-    rssi: -45,
+    rssi0: -45,
+    rssi1: -45
   },
 ];
 
@@ -55,8 +59,53 @@ const Dot: React.FC = (props) => {
     }} />
   )
 }
-  
+
+const Ping: React.FC = (props) => {
+  return (
+    <>
+      <td>{ props.ip }</td>
+      <td>{ props.pings[props.ip] ? (props.pings[props.ip] === -1 ? "Offline" : `${props.pings[props.ip]} ms`) : 0 }</td>
+      <td><Dot up={ props.pings[props.ip] !== -1 && props.pings[props.ip] !== undefined } /></td>
+    </>
+  )
+}
+
 const LinkStatusPanel: React.FC = () => {
+  const [pings, setPings] = useState<{ [key: string]: number }>({});
+
+  useEffect(() => {
+    let interval: NodeJS.Timeout;
+
+    const poll = async () => {
+      try {
+        const response = await fetch("/dashboard/api", {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+          },
+        });
+
+        if (!response.ok) {
+          console.error(`API returned ${response.status}: ${response.statusText}`);
+          return;
+        }
+
+        const data = await response.json();
+
+        if (data.pings) {
+          setPings(data.pings);
+        }
+      } catch (error) {
+        console.error("Polling error:", error);
+      }
+    };
+
+    poll();
+    interval = setInterval(poll, 1000);
+
+    return () => clearInterval(interval);
+  }, []);
+
   return (
     <div className="link-panel">
       <div style={{ fontSize: "1.5rem", fontWeight: 600 }}>
@@ -68,37 +117,25 @@ const LinkStatusPanel: React.FC = () => {
         <thead>
           <tr>
             <th></th>
-            <th colspan={3}>Ground</th>
-            <th colspan={3}>Rover</th>
+            <th colSpan={3}>Ground</th>
+            <th colSpan={3}>Rover</th>
           </tr>
         </thead>
         <tbody>
           <tr>
             <td>Jetson</td>
-            <td>{ BASE_IP }</td>
-            <td>0.100 ms</td>
-            <td><Dot up={ true } /></td>
-            <td>{ ROVER_IP }</td>
-            <td>Offline</td>
-            <td><Dot up={ false } /></td>
+            <Ping ip={ BASE_IP } pings={pings} />
+            <Ping ip={ ROVER_IP } pings={pings} />
           </tr>
           <tr>
             <td>M900</td>
-            <td>{ BASE_AP_900_IP }</td>
-            <td>0.500 ms</td>
-            <td><Dot up={ true } /></td>
-            <td>{ ROVER_AP_900_IP }</td>
-            <td>5.12 ms</td>
-            <td><Dot up={ true } /></td>
+            <Ping ip={ BASE_AP_900_IP } pings={pings} />
+            <Ping ip={ ROVER_AP_900_IP } pings={pings} />
           </tr>
           <tr>
-            <td>M2</td>
-            <td>{ BASE_AP_24_IP }</td>
-            <td>0.200 ms</td>
-            <td><Dot up={ true } /></td>
-            <td>{ ROVER_AP_24_IP }</td>
-            <td>Offline</td>
-            <td><Dot up={ false } /></td>
+            <td>M2/AC2</td>
+            <Ping ip={ BASE_AP_24_IP } pings={pings} />
+            <Ping ip={ ROVER_AP_24_IP } pings={pings} />
           </tr>
         </tbody>
       </table>
@@ -107,10 +144,11 @@ const LinkStatusPanel: React.FC = () => {
           <>
           <span>{ radio.name }</span>
           <div className="bar-container">
-            <div className="bar" style={{ background: rssiColor(radio.rssi), width: `${100 + radio.rssi}%` }}/>
-            <div className="bar" style={{ background: "repeating-linear-gradient(135deg, #dc3545 0px, #dc3545 10px, #6c757d 10px, #6c757d 20px)", width: `${100 + radio.nf}%`  }} />
+            <div className="bar" style={{ background: rssiColor(radio.rssi0), width: `${100 + radio.rssi0}%`, height: "50%", borderRadius: "0 8px / 0 8px" }}/>
+            <div className="bar" style={{ background: rssiColor(radio.rssi1), width: `${100 + radio.rssi1}%`, height: "50%", borderRadius: "8px 0 / 8px 0", top: "50%" }}/>
+            <div className="bar" style={{ background: "repeating-linear-gradient(135deg, #dc3545 0px, #dc3545 10px, #6c757d 10px, #6c757d 20px)", width: `${100 + radio.nf}%` }} />
           </div>
-          <span>{ radio.nf } dBm / { radio.rssi } dBm ({ radio.rssi - radio.nf } dBm)</span>
+          <span>{ radio.nf } dBm / { radio.rssi0 }, { radio.rssi1 } dBm</span>
           </>
         ))}
       </div>
@@ -140,7 +178,7 @@ const LinkStatusPanel: React.FC = () => {
       <table>
         <thead>
           <tr>
-            <th></th>
+            <th>Stream</th>
             <th>Link</th>
             <th>Bitrate</th>
             <th>Enabled</th>
@@ -161,13 +199,36 @@ const LinkStatusPanel: React.FC = () => {
           </tr>
         </tbody>
       </table>
-      <div style={{ display: "flex", flexDirection: "row", gap: "6px 24px", flexWrap: "wrap" }}>
-        <div>900 MHz / 2.4 GHz:</div>
-        <span>CCQ - 98% / 94%</span>
-        <span>TLM Packets - 1002 / 1003</span>
-        <span>CMD Packets - 452 / 5</span>
-        <span>Active CMD Link - 900 MHz</span>
-      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Link</th>
+            <th>CCQ</th>
+            <th>Rover TX</th>
+            <th>Ground TX</th>
+            <th>TLM Count</th>
+            <th>CMD Count</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>900 MHz</td>
+            <td>98.1%</td>
+            <td>-4 dBm</td>
+            <td>-4 dBm</td>
+            <td>1002</td>
+            <td>452</td>
+          </tr>
+          <tr>
+            <td>2.4 GHz</td>
+            <td>94.7%</td>
+            <td>-4 dBm</td>
+            <td>-4 dBm (Auto)</td>
+            <td>1003</td>
+            <td>5</td>
+          </tr>
+        </tbody>
+      </table>
       <style jsx>{`
         .link-panel {
           background: #1e1e1e;
@@ -193,6 +254,7 @@ const LinkStatusPanel: React.FC = () => {
           position: relative;
           border-radius: 8px;
           background: black;
+          overflow: auto;
         }
         .bar {
           height: 100%;
@@ -209,14 +271,25 @@ const LinkStatusPanel: React.FC = () => {
         table {
           border-collapse: collapse;
         }
+        th {
+          text-align: left;
+          border-bottom: 2px solid #333;
+          padding-bottom: 1px;
+        }
+        .ping-table th {
+          text-align: center;
+          border: none;
+        }
         .ping-table tr th:not(:last-child) {
           border-right: 2px solid #333;
         }
-        .ping-table tr td:nth-child(2), tr td:nth-child(5) {
+        .ping-table tr :global(td:nth-child(2)),
+        .ping-table tr :global(td:nth-child(5)) {
           border-left: 2px solid #333;
           padding-left: 6px;
         }
-        .ping-table tr td:nth-child(3), tr td:nth-child(6) {
+        .ping-table tr :global(td:nth-child(3)),
+        .ping-table tr :global(td:nth-child(6)) {
           text-align: right;
           padding-right: 12px;
         }
